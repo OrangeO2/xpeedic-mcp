@@ -1,0 +1,58 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "xpeedic-mcp"
+version = "0.1.0"
+description = "Local MCP tools for Xpeedic RF and electromagnetic workflows"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{name = "OrangeO2"}]
+requires-python = ">=3.11"
+dependencies = ["mcp>=1.13,<2", "pydantic>=2,<3", "numpy>=1.26", "scipy>=1.12"]
+
+[project.urls]
+Homepage = "https://github.com/OrangeO2/xpeedic-mcp"
+
+[project.optional-dependencies]
+viz = ["matplotlib>=3.8"]
+dev = ["pytest>=8", "pytest-asyncio>=0.24", "ruff>=0.11", "mypy>=1.15"]
+
+[project.scripts]
+xpeedic-mcp = "xpeedic_mcp.server:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/xpeedic_mcp"]
+
+[tool.uv]
+default-groups = ["dev"]
+
+[dependency-groups]
+dev = ["xpeedic-mcp[dev]"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "ASYNC"]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = ["ASYNC110", "ASYNC240"]
+
+[tool.mypy]
+python_version = "3.11"
+check_untyped_defs = true
+
+[[tool.mypy.overrides]]
+module = ["scipy.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = ["xpeedic: requires the locally licensed Xpeedic installation"]

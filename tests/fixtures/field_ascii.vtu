@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<VTKFile type="UnstructuredGrid" byte_order="LittleEndian">
+  <UnstructuredGrid>
+    <Piece NumberOfPoints="2" NumberOfCells="1">
+      <PointData>
+        <DataArray type="Float32" Name="electric" NumberOfComponents="3" format="ascii">3 4 0 -6 0 8</DataArray>
+      </PointData>
+      <CellData>
+        <DataArray type="Float64" Name="phasor" NumberOfComponents="6" format="ascii">3 -4 0 4 3 12</DataArray>
+      </CellData>
+      <Points>
+        <DataArray type="Float64" NumberOfComponents="3" format="ascii">0 1 -2 3 5 2</DataArray>
+      </Points>
+      <Cells>
+        <DataArray type="Int64" Name="connectivity" format="ascii">0 1</DataArray>
+        <DataArray type="Int64" Name="offsets" format="ascii">2</DataArray>
+        <DataArray type="UInt8" Name="types" format="ascii">3</DataArray>
+      </Cells>
+    </Piece>
+  </UnstructuredGrid>
+</VTKFile>

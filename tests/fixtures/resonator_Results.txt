@@ -1,0 +1,6 @@
+! Original synthetic output for a 0.1m x 0.06m x 0.15m cavity.
+LossyFlag = true
+Eigenmode | Frequency (GHz) | Q Factor | MaxE
+Mode 1 | 1.801529 - j0.00025 | 3603.058 | 1820.25
+Mode 2 | 2.497400 + 0.00050j | 2497.4 | 1610
+Mode 3 | 2.9 | infinite | 450

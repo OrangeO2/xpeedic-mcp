@@ -1,0 +1,13 @@
+[Version] 2.0
+# GHz S RI R 50
+[Number of Ports] 2
+[Number of Frequencies] 3
+[Two-Port Data Order] 12_21
+[Reference]
+44-j8 53+j17
+[Network Data]
+0.8 0.1 0 0.6108002 -0.2223131 0.3 0.139464 0 0.2
+0.9 0 0.2 0.7 0 0.4 0 -0.1 0
+1   0.3 0 0.8 0
+    0.5 0 0.01 0
+[End]

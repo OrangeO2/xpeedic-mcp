@@ -1,0 +1,12 @@
+Version: Xpeedic FEM3D 2026.01.1
+[trace] Progress : 40% (refining)
+*Information* FEM3D mesh node number: 42.
+*Information* FEM3D mesh tetra number: 91.
+*Information* Adaptive mesh iteration 1 generation finished.
+*Information* Mesh iter 1 converged with maximum relative delta frequency=4e-5
+*Information* Mesh iter 2 converged with DeltaS: 0.15%
+*Information* Frequency[0]: 1 GHz Started
+*Information* Frequency[0]: 1 GHz Finished.
+*Information* Frequency[1]: 1.5 GHz Finished.
+*Warning* Using a simplified material.
+Simulation finished successfully

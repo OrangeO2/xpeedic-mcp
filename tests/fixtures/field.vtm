@@ -1,0 +1,6 @@
+<?xml version="1.0"?>
+<VTKFile type="vtkMultiBlockDataSet" version="1.0" byte_order="LittleEndian">
+  <vtkMultiBlockDataSet>
+    <DataSet name="Example volume" index="0" file="field_ascii.vtu"/>
+  </vtkMultiBlockDataSet>
+</VTKFile>
