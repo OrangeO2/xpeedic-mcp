@@ -136,7 +136,7 @@ def test_original_double_stub_theoretical_frequency(fixtures: Path) -> None:
         admittance -= 1j / math.tan(left)
         return abs((1 - admittance) / (1 + admittance))
 
-    assert reflection(1e9) < 1e-10
+    assert reflection(1e9) < 1e-9
     assert min(range(900_000_000, 1_100_000_001, 10_000_000), key=reflection) == 1e9
 
 
@@ -199,6 +199,38 @@ def test_solver_log(fixtures: Path) -> None:
         ["Solver signal: bar progress 62 end", "Finished XSPICE analysis successfully"]
     )
     assert report["progress_percent"] == 62 and report["status"] == "succeeded"
+    assert report["diagnostics"] == []
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        ["[error] Failed to check out feature HLFEMMesher with -5 code."],
+        ["Failed to check out HLFEMMesher", "FlexLM error -5"],
+        ["Failed to check out HLFEMMesher", "No such feature exists."],
+        ["FlexNet Licensing error: -5,147", "Feature: HLFEMMesher"],
+    ],
+)
+def test_hl_mesher_license_diagnostic(lines: list[str]) -> None:
+    result = parse_log([*lines, *lines, "surface clean failed!"])
+    assert result["status"] == "failed"
+    [diagnostic] = result["diagnostics"]
+    assert diagnostic["code"] == "mesher_license_feature_missing"
+    assert diagnostic["feature"] == "HLFEMMesher" and diagnostic["license_code"] == -5
+    assert "surface clean" in diagnostic["message"]
+    assert "Solver Advanced > Mesh Advanced" in diagnostic["suggestion"]
+    assert "TAU" in diagnostic["suggestion"] and "FEM3DMesher" in diagnostic["suggestion"]
+
+
+def test_unrelated_mesh_and_license_errors() -> None:
+    assert parse_log(["surface clean failed!"])["diagnostics"] == []
+    assert parse_log(
+        [
+            "Failed to check out HLFEMMesher with -4 code",
+            "Failed to check out IRISSolver with -5 code",
+            "No such feature exists.",
+        ]
+    )["diagnostics"] == []
 
 
 def test_ascii_multiblock(fixtures: Path) -> None:

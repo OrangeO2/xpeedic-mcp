@@ -75,14 +75,18 @@ uv run pytest -m "not xpeedic"
 uv build
 ```
 
-本机实测运行 `uv run pytest -m xpeedic`。可将 `XPEEDIC_MCP_TEST_REFERENCE` 指向本机实验数据目录以开启额外的只读核验。完整 XSPICE 匹配谷值测试要求求解器可以签出许可。可选绘图安装 `uv sync --extra viz`。
+在有授权的 Windows 本机运行 `uv run pytest -m xpeedic`。将 `XPEEDIC_MCP_TEST_REFERENCE` 指向本机实验数据目录，可开启只读数据核验与单核 MoM、FEM3D 实测。2026.01 校园网实测中，XSPICE 在 1.00 GHz 得到与解析值吻合的匹配谷值，FEM3D 生成 7.20951 GHz 的谐振腔本征模结果。可选绘图安装 `uv sync --extra viz`。
 
-Run `uv run pytest -m xpeedic` on a local Windows installation. Set `XPEEDIC_MCP_TEST_REFERENCE` to include local read-only lab-data checks. The numerical XSPICE acceptance test requires a successful license checkout. Install `uv sync --extra viz` for optional plotting.
+Run `uv run pytest -m xpeedic` on a licensed Windows installation. Set `XPEEDIC_MCP_TEST_REFERENCE` to include read-only lab-data checks and the single-core MoM and FEM3D runs. On the campus license server, XSPICE 2026.01 reproduced the analytical 1.00 GHz matching minimum and FEM3D produced a 7.20951 GHz cavity eigenmode. Install `uv sync --extra viz` for optional plotting.
 
 ## 局限 / Limitations
 
 Windows 求解使用现有网表或已导出的求解输入。Hermes 的三维几何由外部流程准备。FEMMesher 的转换支持取决于安装版本和输入格式，已复现的 2026.01 边界见架构文档。
 
 Windows solvers use existing netlists or exported solver bundles. Prepare Hermes geometry separately. FEMMesher conversion behavior depends on the installed build and input format. See the architecture document for observed 2026.01 behavior.
+
+校内浮动授权服务对 MoM 返回 `IRISSolver` Feature 缺失（FlexLM `-5`），该用例记为 `xfail`，数值求解须使用包含此 Feature 的合法授权。FEMMesher 的 `-BDFConvert` 对合成四面体输入返回参数错误。
+
+The campus floating license server reported `IRISSolver` missing (FlexLM `-5`). That MoM case is reported as `xfail`. A numerical MoM solve requires a license with the feature. FEMMesher `-BDFConvert` returned a parameter error for the synthetic tetrahedron.
 
 [MIT License](LICENSE) · Copyright (c) 2026 OrangeO2

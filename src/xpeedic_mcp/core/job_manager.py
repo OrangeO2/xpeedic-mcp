@@ -115,6 +115,7 @@ def job_logs(paths: Workspace, run: Path, lines: int) -> dict[str, Any]:
     )
     warnings = list(dict.fromkeys(w for p in parsed for w in p["warnings"]))
     errors = list(dict.fromkeys(e for p in parsed for e in p["errors"]))
+    diagnostics = {d["code"]: d for p in parsed for d in p["diagnostics"]}
     return {
         "files": [str(p) for p in recent],
         "lines": [
@@ -126,8 +127,10 @@ def job_logs(paths: Workspace, run: Path, lines: int) -> dict[str, Any]:
         ],
         "parsed": {
             **progress,
+            "status": "failed" if diagnostics else progress["status"],
             "warnings": warnings[-10:],
             "errors": errors[-10:],
+            "diagnostics": list(diagnostics.values()),
             "warning_count": len(warnings),
             "error_count": len(errors),
         },

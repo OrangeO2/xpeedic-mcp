@@ -62,6 +62,18 @@ def test_symlink_and_existing_output(tmp_path: Path) -> None:
         list(paths.walk_files(root, reject_links=True))
 
 
+def test_job_logs_retain_diagnostics_across_files(tmp_path: Path) -> None:
+    (tmp_path / "solver.log").write_text("Frequency [1] completed\n", encoding="utf-8")
+    for name in ("console.log", "mesh.log"):
+        (tmp_path / name).write_text(
+            "Failed to check out HLFEMMesher with -5 code.\n", encoding="utf-8"
+        )
+    parsed = job_logs(Workspace((tmp_path,)), tmp_path, 1)["parsed"]
+    assert parsed["completed_frequency_points_observed"] == 1
+    assert parsed["status"] == "failed"
+    assert [diagnostic["feature"] for diagnostic in parsed["diagnostics"]] == ["HLFEMMesher"]
+
+
 async def _wait_heartbeat(path: Path) -> None:
     async with asyncio.timeout(5):
         while not path.exists():

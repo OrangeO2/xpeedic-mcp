@@ -17,8 +17,10 @@ from xpeedic_mcp.config import Settings
 from xpeedic_mcp.core.discovery import discover
 from xpeedic_mcp.core.process import run_process, solver_environment
 from xpeedic_mcp.core.sandbox import Workspace
-from xpeedic_mcp.models import Cavity
+from xpeedic_mcp.core.text import read_text
+from xpeedic_mcp.models import Cavity, Sweep
 from xpeedic_mcp.parsers.eigen_results import read_eigen_results
+from xpeedic_mcp.parsers.netlist import inspect_netlist, prepare_netlist, spice_number
 from xpeedic_mcp.parsers.touchstone import compare, merge, read_touchstone, write_touchstone
 from xpeedic_mcp.parsers.vtu_field import read_field
 
@@ -73,7 +75,10 @@ def _vendor_windows() -> set[tuple[int, int]]:
     user.IsWindowVisible.argtypes = [wintypes.HWND]
     callback = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
     found: set[tuple[int, int]] = set()
-    names = {"xds.exe", "xeds.exe", "xspice.exe", "momsolver.exe", "fem3d.exe", "femmesher.exe"}
+    names = {
+        "xds.exe", "xeds.exe", "xspice.exe", "momsolver.exe", "fem3d.exe", "femmesher.exe",
+        "fem3dmesher.exe",
+    }
 
     @callback
     def visit(window: int, _: int) -> bool:
@@ -109,6 +114,7 @@ async def _observe(task: asyncio.Task) -> Any:
     while not task.done():
         seen.update(_vendor_windows() - before)
         await asyncio.sleep(0.04)
+    seen.update(_vendor_windows() - before)
     assert not seen, f"Visible solver or desktop application windows appeared: {seen}"
     return await task
 
@@ -227,9 +233,35 @@ def test_read_only_course_acceptance(local_reference: Path, tmp_path: Path) -> N
     )
 
 
-def _double_stub_theory() -> float:
+async def test_read_only_fr4_microstrip(local_reference: Path, tmp_path: Path) -> None:
+    project = next(local_reference.glob("XDS_*")) / "XDS_Example"
+    source = project / "Library1/Cell2_Clone/Schematic/Results/Cell2_SP0/Cell2_SP0.sp"
+    async with (
+        stdio_client(_server_parameters(tmp_path, local_reference)) as (read, write),
+        ClientSession(read, write) as session,
+    ):
+        await session.initialize()
+        netlist = await _call(session, "xds_inspect_netlist", {"path": str(source)})
+    assert netlist["port_count"] == 2 and netlist["device_count"] == 4
+    assert netlist["ports"][1]["reference_ohms"] == {"real": 50, "imag": 50}
+    assert [model["type"].lower() for model in netlist["models"]] == ["tml"] * 4
+    assert not netlist["includes"]
+
+    paths = Workspace((tmp_path, local_reference), (local_reference,))
+    survey = Sweep(start_hz=990e6, stop_hz=1010e6, step_hz=10e6)
+    staged = paths.output_file(tmp_path / "microstrip.sp")
+    staged.write_text(prepare_netlist(read_text(paths.file(source)), {}, survey), encoding="utf-8")
+    checked = inspect_netlist(staged)
+    assert checked["models"] == netlist["models"]
+    assert checked["sweeps"] == [
+        {"name": "sweep1", "start_hz": 990e6, "stop_hz": 1010e6, "step_hz": 10e6}
+    ]
+    print("FR4 microstrip inspection and isolated sweep rewrite verified")
+
+
+def _double_stub_theory(stub_delay: float) -> float:
     # Normalized admittance, matched load, and two identical shunt shorted stubs at 1 GHz.
-    stub = -1j / math.tan(math.atan2(1.0, -2.0))
+    stub = -1j / math.tan(2 * math.pi * 1e9 * stub_delay)
     y_after_second = 1.0 + stub
     tangent = math.tan(math.pi / 4)
     y_input = (y_after_second + 1j * tangent) / (1 + 1j * y_after_second * tangent) + stub
@@ -237,7 +269,9 @@ def _double_stub_theory() -> float:
 
 
 async def test_xspice_headless_double_stub(fixtures: Path, tmp_path: Path) -> None:
-    shutil.copyfile(fixtures / "double_stub.sp", tmp_path / "double_stub.sp")
+    source = fixtures / "double_stub.sp"
+    stub_delay = spice_number(inspect_netlist(source)["devices"][0]["parameters"]["td"])
+    shutil.copyfile(source, tmp_path / "double_stub.sp")
     async with (
         stdio_client(_server_parameters(tmp_path)) as (read, write),
         ClientSession(read, write) as session,
@@ -272,7 +306,13 @@ async def test_xspice_headless_double_stub(fixtures: Path, tmp_path: Path) -> No
     assert Path(result["run_dir"]).is_relative_to(tmp_path / ".xpeedic_mcp_runs")
     assert result["result"]["matching_minimum"]["frequency_hz"] == pytest.approx(1e9)
     params = result["result"]["network"]["samples"][0]["s"]
-    assert params["S11"]["magnitude"] == pytest.approx(_double_stub_theory(), abs=2e-5)
+    theory = _double_stub_theory(stub_delay)
+    print(
+        f"XSPICE {result['elapsed_seconds']:.3f}s at 1 GHz, "
+        f"|S11|={params['S11']['magnitude']:.10g} (analytic {theory:.10g}), "
+        f"S11={params['S11']['db']:.5f} dB, |S21|={params['S21']['magnitude']:.10g}"
+    )
+    assert params["S11"]["magnitude"] == pytest.approx(theory, abs=2e-5)
     assert params["S21"]["magnitude"] == pytest.approx(1, abs=2e-5)
 
 
@@ -332,20 +372,43 @@ async def test_real_low_core_solver_contract(
         ClientSession(read, write) as session,
     ):
         await session.initialize()
-        job = await _call(session, name, arguments)
-        summary = await _observe(asyncio.create_task(_status(session, job["job_id"])))
-        logs = await _call(session, "xpeedic_job_logs", {"job_id": job["job_id"], "tail_lines": 20})
-    assert Path(job["run_dir"]).is_relative_to(tmp_path)
+
+        async def solve() -> dict[str, Any]:
+            job = await _call(session, name, arguments)
+            return await _status(session, job["job_id"])
+
+        summary = await _observe(asyncio.create_task(solve()))
+        logs = await _call(
+            session, "xpeedic_job_logs", {"job_id": summary["job_id"], "tail_lines": 20}
+        )
+    run_dir = Path(summary["run_dir"])
+    assert run_dir.is_relative_to(tmp_path)
     assert len(logs["files"]) >= 2, summary
     assert any(
         (("_fem3d.log" if kind == "fem3d" else "momsolver.log") in path.lower())
         for path in logs["files"]
     ), logs
-    note = _licensing_evidence(logs, summary)
-    print(kind, summary["state"], summary["exit_code"], note)
-    assert summary["state"] == "succeeded" or (
-        summary["state"] == "failed" and note != "no explicit licensing message in the log tail"
-    ), summary
+    print(kind, summary["state"], summary["exit_code"], f"{summary['elapsed_seconds']:.3f}s")
+    result = summary["result"]
+    if kind == "mom":
+        if summary["state"] == "failed" and any(
+            "failed to check out" in line.lower() and "irissolver with -5 code" in line.lower()
+            for line in logs["parsed"]["errors"]
+        ):
+            assert not list(run_dir.glob("*.s2p"))
+            pytest.xfail("Floating license server reports IRISSolver missing (FlexLM -5)")
+        assert summary["state"] == "succeeded", (summary, logs["parsed"]["errors"])
+        output = Path(result["touchstone_path"])
+        assert output.is_relative_to(run_dir) and output.is_file()
+        np.testing.assert_array_equal(read_touchstone(output).frequency, [1e9])
+    else:
+        assert summary["state"] == "succeeded", (summary, logs["parsed"]["errors"])
+        output = Path(result["results_path"])
+        assert output.is_relative_to(run_dir) and output.is_file()
+        [mode] = result["eigenmode"]["modes"]
+        assert mode["frequency_hz"]["real"] == pytest.approx(7.20951e9, rel=1e-4)
+        assert mode["q_reported"] > 0 and abs(mode["q_relative_error"]) < 3e-6
+        print(f"FEM3D eigenmode {mode['frequency_hz']['real'] / 1e9:.5f} GHz, Q={mode['q_reported']}")
 
 
 async def test_mesher_conversion_contract(fixtures: Path, tmp_path: Path) -> None:

@@ -17,7 +17,7 @@ Paths are absolute or relative to a single configured allowlist root. Input freq
 | `xeds_run_segmented_sweep` | `config_path`, `sweep`, optional `points_per_segment`, `cores`, `overlap_tolerance`, `reference_ohms`, `workspace`. Validates each discrete grid and writes a single merged S2P. |
 | `xeds_run_mesher` | `mode` (`new`, `tml`, `via`, `cable`, `hfss`, `bdf`), `input_path`, `auxiliary_path` for HFSS, optional `workspace`. Returns a queued job. |
 | `xpeedic_job_status` | `job_id`. State, elapsed time, recent observed progress, bounded artifact paths and result. |
-| `xpeedic_job_logs` | `job_id`, optional `tail_lines` (1–100 total). Recent lines plus recognized warnings, errors and progress. |
+| `xpeedic_job_logs` | `job_id`, optional `tail_lines` (1–100 total). Recent lines plus recognized warnings, errors, progress and `parsed.diagnostics` with actionable findings. |
 | `xpeedic_job_cancel` | `job_id`. Cancels the queued or active job and returns the resulting state. |
 | `rf_parse_touchstone` | `path`, optional `freq_points` (up to 25), `tolerance` and `plot_path` with the viz extra. Reports dB, phase, VSWR, reciprocity, passivity and the S11 minimum. |
 | `rf_compare_touchstone` | `left_path`, `right_path`, optional `mapping` and `freq_points`. Returns sample deltas and peak errors across the shared frequency grid. |

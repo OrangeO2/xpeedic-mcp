@@ -20,6 +20,10 @@ ERROR = re.compile(
     re.I,
 )
 WARNING = re.compile(r"(?:\*warning\*|\[warn(?:ing)?\]|\bwarn(?:ing)?\s*[:!#])", re.I)
+HL_MESHER = re.compile(r"\bHLFEMMesher\b", re.I)
+CHECKOUT_FAILURE = re.compile(r"\b(?:failed to check\s*out|check\s*out failed)\b", re.I)
+MISSING_FEATURE = re.compile(r"(?<!\d)-5(?!\d)|\bno such feature exists\b", re.I)
+FLEXLM = re.compile(r"\bflex(?:lm|net)\b", re.I)
 SUCCESS = re.compile(
     r"(?:simulation|analysis|solver|sweep|meshing)\s+(?:has\s+)?(?:finished|completed|ended|succeeded)(?: successfully)?\b|"
     r"\bfinish(?:ed)?\s+\w+\s+(?:simulation|analysis)\s+successfully\b|Total analysis time|^--\s*end\s*--",
@@ -50,7 +54,10 @@ def parse_log(lines: list[str]) -> dict[str, Any]:
     solver: str | None = None
     converged: bool | None = None
     success = False
-    for line in lines:
+    mesher_feature_missing = False
+    missing_feature_at: int | None = None
+    mesher_checkout_at: int | None = None
+    for index, line in enumerate(lines):
         if version := re.search(
             r"\bVersion:\s*(?:Xpeedic\s+)?(XSPICE|Mom\s*Solver|FEM3D|FEMPlugin|FEMM?esher)\b",
             line,
@@ -61,6 +68,20 @@ def parse_log(lines: list[str]) -> dict[str, Any]:
             warnings.append(line[:400])
         if ERROR.search(line):
             errors.append(line[:400])
+        checkout_failed = bool(CHECKOUT_FAILURE.search(line))
+        if checkout_failed:
+            mesher_checkout_at = index if HL_MESHER.search(line) else None
+            missing_feature_at = None
+        if HL_MESHER.search(line) and MISSING_FEATURE.search(line):
+            mesher_feature_missing = True
+        elif MISSING_FEATURE.search(line) and (
+            FLEXLM.search(line) or "no such feature" in line.lower()
+        ):
+            missing_feature_at = index
+            mesher_feature_missing |= mesher_checkout_at is not None and index - mesher_checkout_at <= 4
+        elif HL_MESHER.search(line) and re.search(r"\bfeature\s*:", line, re.I):
+            # FlexLM can list the missing feature after the error code.
+            mesher_feature_missing |= missing_feature_at is not None and index - missing_feature_at <= 4
         if match := FREQ_INDEX.search(line):
             points.add(("index", int(match[1])))
         elif re.search(r"(?:frequenc|solve).*(?:finish|complet|solved)", line, re.I):
@@ -84,9 +105,26 @@ def parse_log(lines: list[str]) -> dict[str, Any]:
         elif re.search(r"\bconverged\b", line, re.I):
             converged = True
         success |= bool(SUCCESS.search(line))
+    diagnostics = []
+    if mesher_feature_missing:
+        diagnostics.append(
+            {
+                "code": "mesher_license_feature_missing",
+                "feature": "HLFEMMesher",
+                "license_code": -5,
+                "message": (
+                    "The HLFEMMesher license feature is missing. A subsequent surface clean failure "
+                    "from this checkout is a licensing symptom and does not establish a geometry defect."
+                ),
+                "suggestion": (
+                    "In Hermes 3D, open Solver Advanced > Mesh Advanced and change Mesh Method "
+                    "from Auto to TAU to use FEM3DMesher."
+                ),
+            }
+        )
     return {
         "solver": solver,
-        "status": "failed" if errors else "succeeded" if success else "unknown",
+        "status": "failed" if errors or diagnostics else "succeeded" if success else "unknown",
         "completed_frequency_points_observed": len(points),
         "mesh_iteration": max(rounds, default=None),
         "mesh_rounds": [{"iteration": i, **metrics} for i, metrics in sorted(rounds.items())[-12:]],
@@ -98,4 +136,5 @@ def parse_log(lines: list[str]) -> dict[str, Any]:
         "error_count": len(errors),
         "warnings": warnings[-10:],
         "errors": errors[-10:],
+        "diagnostics": diagnostics,
     }
